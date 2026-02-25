@@ -1,0 +1,10 @@
+{
+  "name": "git-activity-insights",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "npm -ws run build",
+    "test": "npm -ws run test"
+  }
+}

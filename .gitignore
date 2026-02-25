@@ -1,0 +1,8 @@
+node_modules
+dist
+data
+collector-data
+.env
+secrets/
+secrets/*.txt
+*.db

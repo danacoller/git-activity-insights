@@ -1,0 +1,29 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DATA_DIR=/data
+    volumes:
+      - ./data:/data
+
+  collector:
+    build:
+      context: .
+      dockerfile: docker/collector.Dockerfile
+    environment:
+      - DATA_DIR=/data
+      # Collector-only data dir for git repos
+      - COLLECTOR_DATA_DIR=/collector-data
+      - ORG_NAME=${ORG_NAME:-wix}
+      - N_MONTHS=${N_MONTHS:-6}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+    volumes:
+      # Shared DB (SQLite) visible to both api and collector
+      - ./data:/data
+      # Collector-only git repos (not needed by api)
+      - ./collector-data:/collector-data
