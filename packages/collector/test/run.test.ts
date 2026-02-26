@@ -96,11 +96,11 @@ beforeEach(() => {
 });
 
 describe("run.main pipeline", () => {
-  it("calls aggregate with db and non-bot commits from the aggregate step", async () => {
+  it("calls aggregate with cfg and db (SQL-based aggregation)", async () => {
     await main();
 
     expect(aggregateMock).toHaveBeenCalledTimes(1);
-    const [cfgArg, commitsArg, dbArg] = (aggregateMock.mock.calls[0] as any)!;
+    const [cfgArg, dbArg] = (aggregateMock.mock.calls[0] as any)!;
 
     expect(cfgArg).toMatchObject({
       dataDir: "/data",
@@ -108,10 +108,7 @@ describe("run.main pipeline", () => {
       orgName: "wix",
     });
     expect(dbArg).toBe(fakeDb);
-    expect(Array.isArray(commitsArg)).toBe(true);
-    expect(commitsArg).toEqual([{ __tag: "nonBotCommit" }]);
 
-    // Ensure the aggregate step summary log is written.
     expect(
       infoMock.mock.calls.some(
         ([msg, payload]) => msg === "step.aggregate.result" && (payload as any)?.rows === 1

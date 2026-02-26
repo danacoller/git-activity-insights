@@ -1,4 +1,3 @@
-// src/pipeline/extractCommits.ts
 import fs from "node:fs";
 
 import type { CollectorConfig } from "../config";
@@ -54,10 +53,22 @@ export function getConcurrency(cfg: CollectorConfig): number {
 }
 
 /**
- * Extract commits from cloned Git repositories using `git log` and normalize them into `GitCommit` rows.
- * This variant returns all commits (callers persist separately).
+ * Extract commits from cloned Git repositories using `git log` and normalise them into `GitCommit` rows.
  *
- * Per-repo failures are logged and counted, but do not abort the whole extraction.
+ * @param cfg - Collector configuration; `nMonths` controls the lookback window, and
+ *   optional `extractConcurrency` (internal) influences parallelism.
+ * @param repos - Repositories to extract from; must already be cloned under `getReposDir(cfg.reposDataDir)`.
+ * @param clock - Optional clock for deterministic testing; defaults to the real time.
+ * @returns All non-persisted commits stamped with a single run-wide `ingested_at` value.
+ *
+ * @remarks
+ * Side effects:
+ * - Reads commit history from `git log` in the checked-out repositories (no DB writes).
+ * - Emits structured logs for start, per-repo status, and aggregate summary.
+ *
+ * Behaviour:
+ * - Repos missing clone metadata (URL/branch) are skipped and logged.
+ * - Repos missing on disk are logged but do not fail the entire extraction.
  */
 export async function extractCommits(
   cfg: CollectorConfig,
@@ -163,11 +174,21 @@ export async function extractCommits(
 /**
  * Extract commits from cloned repositories and persist them to the database.
  *
- * Runs `git log` concurrently across repos (I/O-bound). For each repo that exists on disk,
- * commits are parsed, stamped with a single run-wide `ingested_at`, and written to the
- * `commits` table. Each repo write is a single transaction via `upsertRawCommits`.
+ * @param cfg - Collector configuration; `nMonths` controls the lookback window.
+ * @param db - Open SQLite connection where raw commits are upserted.
+ * @param repos - Repositories to extract from; must already be cloned under `getReposDir(cfg.reposDataDir)`.
+ * @param clock - Optional clock for deterministic testing; defaults to the real time.
+ * @returns A summary object describing repository counts, extracted/persisted commits, and success/failure tallies.
  *
- * Per-repo failures are logged and counted, but do not abort other repos.
+ * @remarks
+ * Side effects:
+ * - Reads commit history via `git log` in local clones.
+ * - Writes rows into the `commits` table through `upsertRawCommits`.
+ * - Emits structured logs for start, per-repo status, and aggregate summary.
+ *
+ * Behaviour:
+ * - Per-repo failures are logged and counted, but do not abort other repositories.
+ * - Repos missing URL/branch or missing on disk are treated as soft failures and included in the summary.
  */
 export async function extractCommitsAndPersist(
   cfg: CollectorConfig,

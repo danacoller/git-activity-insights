@@ -66,6 +66,8 @@ export function repoDir(baseDir: string, repoKey: string): string {
 
 async function cloneRepo(repo: RepoInfo, repoPath: string, cfg: RepoSyncConfig): Promise<void> {
   const shallowArgs = cfg.shallow ? ["--depth", "50"] : [];
+  // Clone target must be relative to cwd (cloneDir) so git creates repo at cloneDir/<name>, not nested.
+  const cloneTarget = path.relative(cfg.cloneDir, repoPath) || path.basename(repoPath);
 
   await git(
     [
@@ -77,7 +79,7 @@ async function cloneRepo(repo: RepoInfo, repoPath: string, cfg: RepoSyncConfig):
       "origin",
       "--",
       repo.cloneUrl,
-      repoPath,
+      cloneTarget,
     ],
     { cwd: cfg.cloneDir, auth: { githubToken: cfg.githubToken } }
   );

@@ -11,7 +11,7 @@ import { extractCommitsAndPersist } from "../pipeline/extractCommits";
 import { processCommits } from "../pipeline/processCommits";
 import { aggregate } from "../pipeline/aggregateCommits";
 
-import { openDb, closeDb, listNonBotCommits } from "../db";
+import { openDb, closeDb } from "../db";
 import { initSchema } from "../db/schema";
 import type { RepoInfo } from "../types";
 import { repoDir } from "../utils/git/repoSync";
@@ -39,7 +39,6 @@ type StepName =
   | "sync_repos"
   | "extract_commits"
   | "process_commits"
-  | "read_commits_for_agg"
   | "aggregate"
   | "close_db";
 
@@ -110,12 +109,7 @@ export async function main(): Promise<void> {
       processCommits(cfg, assertDb(db), [])
     );
 
-    const commitsForAgg = await step("read_commits_for_agg", () =>
-      listNonBotCommits(assertDb(db))
-    );
-    logger.info("aggregate.input.db", { commits: commitsForAgg.length });
-
-    const stats = await step("aggregate", () => aggregate(cfg, commitsForAgg, assertDb(db)));
+    const stats = await step("aggregate", () => aggregate(cfg, assertDb(db)));
     logger.info("step.aggregate.result", { rows: stats.length });
 
     logger.info("collector.summary", {
@@ -123,7 +117,6 @@ export async function main(): Promise<void> {
       commits_extracted: extracted.commits_extracted,
       commits_after_filter: processed.commits.length,
       removed_bot_commits: processed.removed_bot_commits,
-      commits_for_agg: commitsForAgg.length,
       stats_rows: stats.length,
     });
   } finally {

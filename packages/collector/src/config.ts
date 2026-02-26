@@ -1,6 +1,1 @@
-export {
-  loadConfig,
-  redactConfigForLogs,
-  type CollectorConfig,
-  type RedactedCollectorConfigLog,
-} from "./config/index";
+export { loadConfig, type CollectorConfig } from "./config/index";

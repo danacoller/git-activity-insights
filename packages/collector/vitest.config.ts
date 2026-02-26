@@ -7,6 +7,7 @@ export default defineConfig({
       "node_modules/**",
       "dist/**",
       "data/**",
+      "**/collector-data/**",
     ],
   },
 });

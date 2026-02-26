@@ -71,15 +71,14 @@ It provides:
 
 ### How to run
 
-From the repo root:
+From the repo root (example):
 
 ```bash
+cd /path/to/git-activity-insights
+export DATA_DIR="$(pwd)/data"
 cd packages/api
-
-export DATA_DIR=./data        # must match the collector's DATA_DIR
-export API_PORT=3001          # optional; falls back to PORT or 3001
-
-npm run dev                   # ts-node-dev, hot reload
+export API_PORT=3001
+npm run dev
 ```
 
 For a compiled run:

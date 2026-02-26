@@ -17,16 +17,16 @@
   - runs the pipeline steps in order:
     - `discoverRepos`
     - `syncRepos`
-    - `extractCommits`
-    - `processCommits`
-    - `aggregateAndPersist`
+    - `extractCommitsAndPersist` (populate `commits`)
+    - `processCommits` (set bot flags on `commits`)
+    - `aggregateAndPersist` (write `monthly_author_stats`)
   - logs a structured summary at the end.
 - Pipeline stages:
   - `src/pipeline/discoverRepos.ts` – talks to GitHub to list org repos and upserts `repos`.
   - `src/pipeline/syncRepos.ts` – clones/fetches each repo under `COLLECTOR_DATA_DIR/repos`.
-  - `src/pipeline/extractCommits.ts` – parses `git log` output into `GitCommit` rows with `ingested_at`.
-  - `src/pipeline/processCommits.ts` – bot detection and verification, writing per-commit flags.
-  - `src/pipeline/aggregateCommits.ts` – builds the `monthly_author_stats` snapshot.
+  - `src/pipeline/extractCommits.ts` – parses git log output into `GitCommit` rows and stamps a run-wide `ingested_at`; the `extractCommitsAndPersist` variant upserts those rows into the SQLite `commits` table (one transaction per repo), while `extractCommits` returns them in memory.
+  - `src/pipeline/processCommits.ts` – bot detection and verification, writing per-commit flags back to `commits`.
+  - `src/pipeline/aggregateCommits.ts` – reads from `commits` and replaces the `monthly_author_stats` snapshot.
 - GitHub integration:
   - `src/github/githubApi.ts` – low-level HTTP client with timeouts and error reporting.
   - `src/github/listOrgRepos.ts` – paginated `/orgs/:org/repos` listing.

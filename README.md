@@ -44,17 +44,26 @@ From the repo root:
 cp .env.example .env
 ```
 
-Then edit `.env`:
+Then edit `.env` (example values):
 
 ```bash
-ORG_NAME=wix        # or your target GitHub org
-N_MONTHS=6          # months of history to extract per run
-
-# GitHub PAT with read access to the org's repos
+ORG_NAME=wix
+N_MONTHS=6
 GITHUB_TOKEN=ghp_your_token_here
 ```
 
 `.env` is git-ignored, so real tokens are **not** committed.
+
+For **local (non-Docker) runs**, `.env` is **not** loaded automatically by Node.js. You must export its values into your shell before running the collector, for example:
+
+```bash
+cd /path/to/git-activity-insights
+set -a
+source .env
+set +a
+```
+
+After that, `process.env.GITHUB_TOKEN` (and the other vars) will be available to the collector, and `githubTokenProvided` should be `true` as long as `GITHUB_TOKEN` is non-empty.
 
 The collector reads the token from `process.env.GITHUB_TOKEN`. If the token is missing/empty it:
 
@@ -72,10 +81,12 @@ Both **collector** and **API** share a SQLite database under a common `DATA_DIR`
 - DB file: `DATA_DIR/db/app.sqlite`
 - Cloned repos (collector only): `COLLECTOR_DATA_DIR/repos`
 
-Defaults:
+**Path resolution:** Relative paths (e.g. `./data` or `data`) are always resolved from the **monorepo root**, so you can run the collector from `packages/collector` and still get `<repo-root>/data` and `<repo-root>/collector-data`. Absolute paths are used as-is (e.g. in Docker).
 
-- `DATA_DIR` – `/data` (inside containers). For local development you’ll typically set `DATA_DIR=./data`.
-- `COLLECTOR_DATA_DIR` – defaults to `DATA_DIR` if unset. In Docker, the collector usually mounts a separate volume like `/collector-data` and uses that for clones.
+Defaults when unset:
+
+- `DATA_DIR` – `data` → `<repo-root>/data`.
+- `COLLECTOR_DATA_DIR` – `collector-data` → `<repo-root>/collector-data`. In Docker, set both to absolute paths (e.g. `DATA_DIR=/data`, `COLLECTOR_DATA_DIR=/collector-data`).
 
 Make sure **collector and API use the same `DATA_DIR`** so the API can see the database the collector populates.
 
@@ -93,42 +104,57 @@ Make sure **collector and API use the same `DATA_DIR`** so the API can see the d
 
    ```bash
    cp .env.example .env
-   # then edit .env to set ORG_NAME, N_MONTHS, and GITHUB_TOKEN
    ```
 
-3. **Run the collector (one-off pipeline):**
+   Then edit `.env` to set `ORG_NAME`, `N_MONTHS`, and `GITHUB_TOKEN`.
+
+3. **Load `.env` into your shell (local run):**
+
+   From the **repo root**:
 
    ```bash
-   # from repo root
+   set -a
+   source .env
+   set +a
+   ```
+
+   Alternatively, you can export just the needed variables manually:
+
+   ```bash
+   export ORG_NAME=wix
+   export N_MONTHS=6
+   export GITHUB_TOKEN=ghp_your_token_here
+   ```
+
+4. **Run the collector (one-off pipeline):**
+
+   ```bash
    cd packages/collector
-
-   # Optional: choose local data dirs (recommended for dev)
-   export DATA_DIR=./data
-   export COLLECTOR_DATA_DIR=./collector-data
-
    npm run build
    npm start
    ```
 
-   This will:
+   Data dirs default to `<repo-root>/data` and (if set) `<repo-root>/collector-data`, so no need to `export` paths when running from `packages/collector`. To override, set `DATA_DIR` and/or `COLLECTOR_DATA_DIR` to relative paths (e.g. `./data`) or absolute paths.
 
-   - create `DATA_DIR/db/app.sqlite` if missing
-   - discover repos for `ORG_NAME`
-   - clone/sync repos into `COLLECTOR_DATA_DIR/repos`
-   - extract commits for the last `N_MONTHS`
-   - filter bot commits
-   - aggregate monthly author stats into `monthly_author_stats` in SQLite.
+  This will:
+
+  - create `DATA_DIR/db/app.sqlite` if missing
+  - discover repos for `ORG_NAME`
+  - clone/sync repos into `COLLECTOR_DATA_DIR/repos`
+  - extract commits for the last `N_MONTHS` and persist them into the `commits` table
+  - filter bot commits by updating flags on `commits`
+  - aggregate monthly author stats and persist them into the `monthly_author_stats` snapshot table.
 
 4. **Run the API (reads from the same DB):**
 
    ```bash
+   cd /path/to/git-activity-insights
+   export DATA_DIR="$(pwd)/data"
    cd packages/api
-   export DATA_DIR=./data        # must match the collector's DATA_DIR
-
-   npm run dev                   # or: npm run build && npm start
+   npm run dev
    ```
 
-   The API listens on `http://localhost:3001` by default (see `API_PORT` / `PORT`).
+   The API listens on `http://localhost:3001` by default (see `API_PORT` / `PORT`). To run from a compiled build instead of dev mode, use `npm run build` followed by `npm start` in `packages/api`.
 
 5. **Run the UI (Vite dev server with proxy to API):**
 
@@ -201,14 +227,17 @@ Package-specific:
 
 The collector is designed to run safely in Docker, with SQLite on a mounted volume and GitHub authentication handled via Docker secrets or env vars.
 
-With `.env` and secrets configured:
+When using `docker compose`, a `.env` file in the repo root is read automatically by Docker Compose and its variables (including `GITHUB_TOKEN`) are passed to the collector container via `docker-compose.yml`. Ensure `GITHUB_TOKEN` is set to a non-empty value in `.env`; otherwise, the collector will still log `github.auth.missing_token_running_unauthenticated` and `githubTokenProvided: false`.
+
+With `.env` and any required secrets configured, from the repo root:
 
 ```bash
+cd /path/to/git-activity-insights
 docker compose build collector
-docker compose run --rm collector
+docker compose run --rm collector sh -lc 'node dist/run.js'
 ```
 
-You should see logs for:
+This runs the full pipeline in a one-off container inside Docker and streams JSON logs to your terminal. You should see entries for:
 
 - `discoverRepos.fetch.start` / `discoverRepos.fetch.done`
 - `discoverRepos.db.upsert.done`
@@ -229,6 +258,33 @@ ls ./data/repos
 to verify the `repos` table and local clones are populated.
 
 > Note: The collector container image must include the `git` binary, because repo sync and commit extraction depend on `git clone`, `git fetch`, and `git log`. The provided `docker/collector.Dockerfile` installs git for you.
+
+---
+
+## Running the API in Docker
+
+From the repo root:
+
+```bash
+cd /path/to/git-activity-insights
+docker compose build api
+docker compose up api
+```
+
+The API will be available on `http://localhost:3000` (as configured in `docker-compose.yml`).
+
+### Quick API checks (Docker)
+
+After running the collector in Docker and starting the API as above, you can verify responses with:
+
+```bash
+curl -s 'http://localhost:3000/health'
+curl -s 'http://localhost:3000/api/authors'
+curl -s 'http://localhost:3000/api/commits?from=2025-01&to=2026-02'
+curl -s 'http://localhost:3000/api/repos'
+```
+
+Use a realistic 7‑month window that covers the period you ingested, for example `from=2024-01&to=2024-07` or the last 7 months for your org.
 
 ---
 
